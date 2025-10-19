@@ -1,54 +1,72 @@
-#!/usr/bin/env node
-
-const fs = require('fs');
 const { program } = require('commander');
+const fs = require('fs');
+const path = require('path');
 
 // Налаштування параметрів командного рядка
 program
-  .requiredOption('-i, --input <path>', 'Input JSON file')  // обов'язковий
-  .option('-o, --output <path>', 'Output file')            // необов'язковий
-  .option('-d, --display', 'Display result in console');   // необов'язковий
+  .requiredOption('-i, --input <path>', 'Path to input JSON file')
+  .option('-o, --output <path>', 'Path to output file')
+  .option('-d, --display', 'Display result in console')
+  .option('-v, --variety', 'Include flower variety in output')
+  .option('-l, --length <number>', 'Filter by petal.length greater than number', parseFloat);
 
 program.parse(process.argv);
 
 const options = program.opts();
 
-// Перевірка наявності обов'язкового параметру
+// Перевірка обовʼязкового файлу
 if (!options.input) {
-  console.error('Please, specify input file');
+  console.error("Please, specify input file");
   process.exit(1);
 }
 
-// Читаємо файл
-let data;
+// Перевірка існування файлу
+if (!fs.existsSync(options.input)) {
+  console.error("Cannot find input file");
+  process.exit(1);
+}
+
+// Читання файлу
+let rawData;
 try {
-  data = fs.readFileSync(options.input, 'utf-8');
+  rawData = fs.readFileSync(options.input, 'utf-8');
 } catch (err) {
-  console.error('Cannot find input file');
+  console.error("Помилка при читанні файлу:", err.message);
   process.exit(1);
 }
 
-// Парсимо JSON
-try {
-  data = JSON.parse(data);
-} catch (err) {
-  console.error('Invalid JSON format in input file');
-  process.exit(1);
-}
+// Обробка кожного рядка JSON (для твоєї структури "json lines")
+const lines = rawData.split(/\r?\n/).filter(line => line.trim() !== '');
+const results = [];
 
-// Вивід у консоль, якщо задано -d
-if (options.display) {
-  console.log(data);
-}
-
-// Запис у файл, якщо задано -o
-if (options.output) {
+for (let line of lines) {
   try {
-    fs.writeFileSync(options.output, JSON.stringify(data, null, 2), 'utf-8');
+    const item = JSON.parse(line);
+
+    // Фільтруємо по довжині пелюстки, якщо задано
+    if (options.length && item['petal.length'] <= options.length) continue;
+
+    // Формуємо рядок для виводу
+    let outputLine = `${item['petal.length']} ${item['petal.width']}`;
+    if (options.variety) outputLine += ` ${item['variety']}`;
+
+    results.push(outputLine);
   } catch (err) {
-    console.error('Cannot write to output file');
-    process.exit(1);
+    console.error("Помилка при парсингу рядка JSON:", err.message);
   }
 }
 
-// Якщо не задано ні -o, ні -d, програма нічого не робить
+// Вивід результату
+if (results.length > 0) {
+  if (options.display) {
+    console.log(results.join('\n'));
+  }
+
+  if (options.output) {
+    try {
+      fs.writeFileSync(options.output, results.join('\n'), 'utf-8');
+    } catch (err) {
+      console.error("Помилка при записі у файл:", err.message);
+    }
+  }
+}
