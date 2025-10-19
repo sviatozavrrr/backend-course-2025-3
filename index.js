@@ -1,0 +1,1 @@
+console.log("Програма готова до роботи з Commander.js");
